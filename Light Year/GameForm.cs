@@ -9,6 +9,7 @@ namespace Light_Year
 {
     public partial class GameForm : Form
     {
+        //Juan David Perez Avila
         const int SCREEN_W = 600;
         const int SCREEN_H = 900;
 
