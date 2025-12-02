@@ -23,12 +23,10 @@ namespace Light_Year
         WindowsMediaPlayer musicPlayer = new WindowsMediaPlayer();
         SoundPlayer sndDeath;
 
-        // ---- NUEVO: rutas de música por nivel ----
         string musicLevel1;
         string musicLevel2;
         string musicLevel3;
         int currentMusicLevel = 0;
-
 
         Random rng = new Random();
 
@@ -41,6 +39,10 @@ namespace Light_Year
         Image imgFondoCielo;
         Image imgFondoEspacio;
 
+        // Coin
+        Image imgCoin;
+        int coinCount = 0;
+
         int PLATFORM_REAL_HEIGHT;
         int PLAYER_REAL_FEET;
 
@@ -50,11 +52,13 @@ namespace Light_Year
         float playerX = SCREEN_W / 2 - 80 / 2;
         float playerY = SCREEN_H - 150;
         float velY = 0;
+        float velX = 0;
+        float moveSpeed = 4f;
+        float friction = 0.85f;
         bool grounded = false;
 
         private Timer loopTimer = new Timer();
 
-        // -------- NUEVO --------
         int level = 1;
         float speedMultiplier = 1f;
 
@@ -66,7 +70,14 @@ namespace Light_Year
             public bool isCurrent = false;
         }
 
+        class Coin
+        {
+            public float x, y;
+            public bool collected = false;
+        }
+
         List<Platform> platforms = new List<Platform>();
+        List<Coin> coins = new List<Coin>();
 
         public GameForm()
         {
@@ -87,19 +98,16 @@ namespace Light_Year
             musicLevel2 = System.IO.Path.Combine(basePath, "Bloodlust.wav");
             musicLevel3 = System.IO.Path.Combine(basePath, "SLAUGHTERHOUSE.wav");
 
-            // Iniciar música del nivel 1 ----
             musicPlayer.URL = musicLevel1;
             currentMusicLevel = 1;
-            musicPlayer.settings.setMode("loop", true); // repetir en bucle
-            musicPlayer.settings.volume = 50;// volumen 0–100
+            musicPlayer.settings.setMode("loop", true);
+            musicPlayer.settings.volume = 50;
             musicPlayer.controls.play();
 
-            // efecto de muerte
             sndDeath = new SoundPlayer(System.IO.Path.Combine(basePath, "Mario.wav"));
 
             GenerateInitialPlatforms();
 
-            // Centrar jugador en primera plataforma
             if (platforms.Count > 0)
             {
                 var first = platforms[0];
@@ -112,7 +120,6 @@ namespace Light_Year
             loopTimer.Start();
         }
 
-        // ---------------------------
         Bitmap TrimTransparent(Bitmap src)
         {
             int minX = src.Width, minY = src.Height;
@@ -178,6 +185,8 @@ namespace Light_Year
             imgFondoCielo = Image.FromFile(System.IO.Path.Combine(basePath, "fondo_cielo.png"));
             imgFondoEspacio = Image.FromFile(System.IO.Path.Combine(basePath, "fondo_espacio.png"));
 
+            imgCoin = Image.FromFile(System.IO.Path.Combine(basePath, "coin.png"));
+
             PLATFORM_WIDTH = Math.Min(160, imgPlatTierra.Width);
             PLATFORM_HEIGHT = Math.Min(36, imgPlatTierra.Height);
 
@@ -195,10 +204,10 @@ namespace Light_Year
 
             for (int i = 0; i < 10; i++)
             {
-                platforms.Add(new Platform()
+                var p = new Platform()
                 {
                     x = (i == 0) ? (SCREEN_W / 2 - PLATFORM_WIDTH / 2)
-                                 : rng.Next(50, SCREEN_W - PLATFORM_WIDTH - 50),
+                                : rng.Next(50, SCREEN_W - PLATFORM_WIDTH - 50),
 
                     y = y - i * 140,
                     sprite = imgPlatTierra,
@@ -206,7 +215,19 @@ namespace Light_Year
                         : (float)(rng.NextDouble() * 2 + 1) * (rng.Next(0, 2) == 0 ? -1 : 1),
 
                     isCurrent = (i == 0)
-                });
+                };
+
+                platforms.Add(p);
+
+                // coin con 30% probabilidad
+                if (rng.Next(0, 100) < 30)
+                {
+                    coins.Add(new Coin()
+                    {
+                        x = p.x + PLATFORM_WIDTH / 2 - 16,
+                        y = p.y - 40
+                    });
+                }
             }
         }
 
@@ -217,16 +238,27 @@ namespace Light_Year
             else if (Math.Abs(worldOffset) < 8000) sprite = imgPlatNube;
             else sprite = imgPlatEspacio;
 
-            platforms.Add(new Platform()
+            Platform p = new Platform()
             {
                 x = rng.Next(50, SCREEN_W - PLATFORM_WIDTH - 50),
                 y = -140,
                 sprite = sprite,
                 speedX = (float)(rng.NextDouble() * 2 + 1) * (rng.Next(0, 2) == 0 ? -1 : 1)
-            });
+            };
+
+            platforms.Add(p);
+
+            // coin con 30% probabilidad
+            if (rng.Next(0, 100) < 30)
+            {
+                coins.Add(new Coin()
+                {
+                    x = p.x + PLATFORM_WIDTH / 2 - 16,
+                    y = p.y - 40
+                });
+            }
         }
 
-        // ---------------------------
         private void GameLoop(object sender, EventArgs e)
         {
             // gravedad
@@ -257,42 +289,60 @@ namespace Light_Year
                 }
             }
 
-            // ----------- AJUSTAR VELOCIDAD SOLO CUANDO ESTA PISANDO UNA PLATAFORMA -----------
             if (grounded)
             {
-                if (grounded)
+                if (Math.Abs(worldOffset) < 3000)
                 {
-                    if (Math.Abs(worldOffset) < 3000)
-                    {
-                        level = 1;
-                        speedMultiplier = 2.2f;
-                    }
-                    else if (Math.Abs(worldOffset) < 8000)
-                    {
-                        level = 2;
-                        speedMultiplier = 4.2f;
-                    }
-                    else
-                    {
-                        level = 3;
-                        speedMultiplier = 6.7f;
-                    }
+                    level = 1;
+                    speedMultiplier = 2.2f;
+                }
+                else if (Math.Abs(worldOffset) < 8000)
+                {
+                    level = 2;
+                    speedMultiplier = 4.2f;
+                }
+                else
+                {
+                    level = 3;
+                    speedMultiplier = 6.7f;
+                }
 
-                    // ---- NUEVO: cambiar música según el nivel ----
-                    SetMusicForLevel(level);
+                SetMusicForLevel(level);
+            }
+
+            // movimiento horizontal
+            playerX += velX;
+
+            if (grounded)
+                velX *= friction;
+
+            // mover plataformas
+            foreach (var p in platforms)
+            {
+                p.x += p.speedX * speedMultiplier;
+
+                if (p.x <= 0 || p.x + PLATFORM_WIDTH >= SCREEN_W)
+                    p.speedX *= -1;
+
+                if (p.isCurrent && grounded)
+                {
+                    playerX += p.speedX * speedMultiplier;
                 }
             }
 
-
-            // -------- mover plataformas (no la actual) ----------
-            foreach (var p in platforms)
+            // Colisión con coins
+            foreach (var c in coins)
             {
-                if (!p.isCurrent)
+                if (!c.collected)
                 {
-                    p.x += p.speedX * speedMultiplier;
-
-                    if (p.x <= 0 || p.x + PLATFORM_WIDTH >= SCREEN_W)
-                        p.speedX *= -1;
+                    if (playerX + PLAYER_W > c.x &&
+                        playerX < c.x + 32 &&
+                        playerY + PLAYER_H > c.y &&
+                        playerY < c.y + 32)
+                    {
+                        c.collected = true;
+                        coinCount++;
+                    }
                 }
             }
 
@@ -301,17 +351,13 @@ namespace Light_Year
             {
                 loopTimer.Stop();
 
-                // detener música
                 musicPlayer.controls.stop();
-
-                // sonido de muerte
                 sndDeath.Play();
 
                 this.Hide();
                 DeathMenu dm = new DeathMenu(score);
                 dm.Show();
                 return;
-
             }
 
             // SUBIR MUNDO
@@ -322,10 +368,11 @@ namespace Light_Year
                 worldOffset -= diff;
 
                 foreach (var p in platforms) p.y += diff;
+                foreach (var c in coins) c.y += diff;
 
                 score = (int)(Math.Abs(worldOffset) / 10);
 
-                if (platforms.Count > 0 && platforms[platforms.Count-1].y > 0)
+                if (platforms.Count > 0 && platforms[platforms.Count - 1].y > 0)
                     AddNewPlatform();
             }
 
@@ -337,11 +384,10 @@ namespace Light_Year
             Invalidate();
         }
 
-        // ---- Musica por niveles ----
         void SetMusicForLevel(int newLevel)
         {
             if (newLevel == currentMusicLevel)
-                return; // si es la misma música, no la reiniciamos
+                return;
 
             string newSong = musicLevel1;
 
@@ -355,8 +401,6 @@ namespace Light_Year
             currentMusicLevel = newLevel;
         }
 
-
-        // SALTO
         protected override void OnMouseDown(MouseEventArgs e)
         {
             if (grounded)
@@ -375,6 +419,12 @@ namespace Light_Year
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            if (e.KeyCode == Keys.Left)
+                velX = -moveSpeed;
+
+            if (e.KeyCode == Keys.Right)
+                velX = moveSpeed;
+
             if (e.KeyCode == Keys.Space && grounded)
             {
                 velY = -14;
@@ -389,7 +439,12 @@ namespace Light_Year
             }
         }
 
-        // RENDER
+        protected override void OnKeyUp(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right)
+                velX = 0;
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
@@ -402,14 +457,27 @@ namespace Light_Year
 
             g.DrawImage(fondo, 0, 0, SCREEN_W, SCREEN_H);
 
+            // plataformas
             foreach (var p in platforms)
                 g.DrawImage(p.sprite, p.x, p.y, PLATFORM_WIDTH, PLATFORM_HEIGHT);
 
+            // coins
+            foreach (var c in coins)
+                if (!c.collected)
+                    g.DrawImage(imgCoin, c.x, c.y, 50, 50);
+
+            // jugador
             g.DrawImage(imgAstronaut, playerX, playerY, PLAYER_W, PLAYER_H);
 
+            // UI Score
             g.DrawString("Score: " + score,
                 new Font("Arial", 22, FontStyle.Bold),
                 Brushes.White, 20, 20);
+
+            // UI Coins
+            g.DrawString("Coins: " + coinCount,
+                new Font("Arial", 20, FontStyle.Bold),
+                Brushes.Yellow, 20, 60);
         }
     }
 }

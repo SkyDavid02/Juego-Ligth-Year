@@ -122,6 +122,9 @@
     <Content Include="assets\Clutterfunk.wav">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
+    <Content Include="assets\coin.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
     <Content Include="assets\fondo_cielo.png">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
